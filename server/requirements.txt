@@ -1,0 +1,4 @@
+flask
+requests
+# Optional: only needed if you run BRAIN=claude
+anthropic
