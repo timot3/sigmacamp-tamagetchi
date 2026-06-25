@@ -7,6 +7,7 @@ brain, so nothing else in the system changes -- the device never knows. If the
 SDK or the key is missing it falls back to the rule brain, so the demo never
 breaks. The API key stays on the laptop; the ESP32 never sees it.
 """
+
 import json
 import os
 
@@ -39,8 +40,9 @@ FORMAT = {
 
 try:
     import anthropic
-    client = anthropic.Anthropic()        # reads ANTHROPIC_API_KEY from the environment
-except Exception as e:                    # SDK missing or no key -> degrade gracefully
+
+    client = anthropic.Anthropic()  # reads ANTHROPIC_API_KEY from the environment
+except Exception as e:  # SDK missing or no key -> degrade gracefully
     client = None
     print("[claude] disabled, using rule brain:", e)
 
@@ -54,15 +56,18 @@ def think(name, stats):
                 system=SYSTEM,
                 output_config={"format": FORMAT},
                 # `stats` is the Stats dataclass; its repr reads well in the prompt.
-                messages=[{"role": "user", "content": f"{name} stats (0-100): {stats}"}],
+                messages=[
+                    {"role": "user", "content": f"{name} stats (0-100): {stats}"}
+                ],
             )
             data = json.loads(next(b.text for b in resp.content if b.type == "text"))
             mood = data["mood"] if data["mood"] in MOODS else "happy"
             return mood, str(data["message"])[:60]
-        except Exception as e:            # network/refusal/etc -> never break the demo
+        except Exception as e:  # network/refusal/etc -> never break the demo
             print("[claude] error, using rule brain:", e)
 
     # No client, or the call failed -> fall back to the rule brain in app.py.
     # (Imported lazily so app.py and claude_brain.py don't import each other at startup.)
     from app import think as rule_brain
+
     return rule_brain(name, stats)

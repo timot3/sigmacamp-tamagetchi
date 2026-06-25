@@ -7,6 +7,7 @@ Run it:  make server                 (rule-based personality)
   POST /feed | /play | /sleep -> do an action, return the new state
 (Actions also accept GET, so you can poke them from a phone browser.)
 """
+
 import os
 import time
 import random
@@ -23,10 +24,10 @@ def clamp(v):
 
 # ---- the BODY: the pet's stats, state, drift, and actions -----------------
 @dataclass
-class Stats:                  # each 0..100; add a field -> a bar appears on the device
-    hunger:    float = 30
+class Stats:  # each 0..100; add a field -> a bar appears on the device
+    hunger: float = 30
     happiness: float = 80
-    energy:    float = 70
+    energy: float = 70
 
 
 class Pet:
@@ -35,20 +36,23 @@ class Pet:
         self.stats = Stats()
         self.last = time.time()
 
-    def tick(self):           # drift toward hungry/bored/tired since the last check
+    def tick(self):  # drift toward hungry/bored/tired since the last check
         dt = time.time() - self.last
         self.last = time.time()
         s = self.stats
-        s.hunger    = clamp(s.hunger    + 0.7 * dt)
+        s.hunger = clamp(s.hunger + 0.7 * dt)
         s.happiness = clamp(s.happiness - 0.4 * dt)
-        s.energy    = clamp(s.energy    - 0.3 * dt)
+        s.energy = clamp(s.energy - 0.3 * dt)
 
-    def feed(self):  self.stats.hunger = clamp(self.stats.hunger - 35)
-    def sleep(self): self.stats.energy = clamp(self.stats.energy + 45)
+    def feed(self):
+        self.stats.hunger = clamp(self.stats.hunger - 35)
+
+    def sleep(self):
+        self.stats.energy = clamp(self.stats.energy + 45)
 
     def play(self):
         self.stats.happiness = clamp(self.stats.happiness + 25)
-        self.stats.energy    = clamp(self.stats.energy    - 15)
+        self.stats.energy = clamp(self.stats.energy - 15)
 
 
 pet = Pet()
@@ -56,18 +60,22 @@ pet = Pet()
 
 # ---- the BRAIN: stats -> a mood + a line. Swap it out with BRAIN=claude ----
 LINES = {
-    "happy":  ["Life is good :)", "Hi friend!"],
+    "happy": ["Life is good :)", "Hi friend!"],
     "hungry": ["Got any snacks?", "Feed me please!"],
     "sleepy": ["So sleepy... zzz", "Nap time?"],
-    "sad":    ["I feel lonely", "Will you play?"],
+    "sad": ["I feel lonely", "Will you play?"],
 }
 
 
 def think(name, stats):
-    if   stats.energy    < 20: mood = "sleepy"
-    elif stats.hunger    > 70: mood = "hungry"
-    elif stats.happiness < 30: mood = "sad"
-    else:                      mood = "happy"
+    if stats.energy < 20:
+        mood = "sleepy"
+    elif stats.hunger > 70:
+        mood = "hungry"
+    elif stats.happiness < 30:
+        mood = "sad"
+    else:
+        mood = "happy"
     return mood, random.choice(LINES[mood])
 
 
@@ -75,14 +83,18 @@ def think(name, stats):
 # way. `think` above stays the rule brain (claude_brain falls back to it).
 brain = think
 if os.environ.get("BRAIN") == "claude":
-    from claude_brain import think as brain     # think(name, stats) -> (mood, message)
+    from claude_brain import think as brain  # think(name, stats) -> (mood, message)
 
 
 def snapshot():
     pet.tick()
     mood, message = brain(pet.name, pet.stats)
-    return jsonify(name=pet.name, mood=mood, message=message,
-                   stats={k: round(v) for k, v in asdict(pet.stats).items()})
+    return jsonify(
+        name=pet.name,
+        mood=mood,
+        message=message,
+        stats={k: round(v) for k, v in asdict(pet.stats).items()},
+    )
 
 
 # ---- the API: GET the pet, POST an action ---------------------------------
