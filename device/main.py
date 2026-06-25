@@ -6,7 +6,7 @@
 #   device/config.py   -> WiFi, server URL, button gestures
 #   device/petscreen.py-> colors + faces
 #   device/offline.py  -> the offline fallback rules
-#   server/petspec.py  -> the pet's stats + actions (the real source of truth)
+#   server/app.py      -> the pet's stats + actions + brain (the real source of truth)
 import time
 import json
 import socket

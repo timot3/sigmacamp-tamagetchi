@@ -44,9 +44,9 @@ make upload                         # copy the device code onto the board
    (watch the hunger bar drop). Leave it alone and it gets hungry/bored/sleepy.
 
 ## The "swap the brain" demo
-Stop the server, restart it with a different brain (or edit
-`server/brains/rule.py`), and the **device is untouched** yet the pet's
-personality changes:
+Stop the server, restart it with a different brain (or edit the rule brain in
+`server/app.py`), and the **device is untouched** yet the pet's personality
+changes:
 ```bash
 BRAIN=claude ANTHROPIC_API_KEY=sk-... make server
 ```
@@ -56,11 +56,12 @@ BRAIN=claude ANTHROPIC_API_KEY=sk-... make server
 `server`, `chip`, `firmware`.
 
 ## What campers edit
-Almost every change is a one-line edit in one place — see **[HACKING.md](HACKING.md)**.
-- `server/petspec.py` — the pet's stats + actions (add a stat → a bar appears on
-  the device automatically; add an action → a route is created automatically).
-- `server/brains/rule.py` — the pet's moods + what it says.
+Most changes are a few lines in one place — see **[HACKING.md](HACKING.md)**.
+- `server/app.py` — the whole pet brain: its stats + actions (the `Pet` class) and the
+  rule personality (`think` + `LINES`). Add a stat → a bar appears on the device
+  automatically; add an action → add a small `@app.route` next to the others.
+- `server/claude_brain.py` — the optional Claude personality (the "swap the brain" demo).
 - `device/config.py` — WiFi, server URL, and which button gesture does what.
 - `device/petscreen.py` — colors and the faces.
 
-Engine files you can ignore: `server/pet.py`, `server/app.py`, `device/main.py`.
+Engine files you can ignore: `device/main.py`, `device/lib/*`.

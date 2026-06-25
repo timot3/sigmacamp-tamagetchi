@@ -1,14 +1,14 @@
 # Tiny fallback "brain" used only when the laptop server can't be reached, so
 # the pet keeps living on the WiFi-less / server-less board. It's a simple local
 # copy of the pet's rules -- the real source of truth is always the server.
-# (Optional to hack: match these to your server's petspec.py if you change it.)
+# (Optional to hack: match these to your server's app.py if you change it.)
 
-DRIFT = {            # stat -> change per second (mirrors the server's STATS)
+DRIFT = {            # stat -> change per second (mirrors app.py's Pet.tick)
     "hunger": 0.7,
     "happiness": -0.4,
     "energy": -0.3,
 }
-ACTIONS = {          # action -> {stat: delta} (mirrors the server's ACTIONS)
+ACTIONS = {          # action -> {stat: delta} (mirrors app.py's Pet actions)
     "feed":  {"hunger": -35, "happiness": 5},
     "play":  {"happiness": 25, "energy": -15, "hunger": 8},
     "sleep": {"energy": 45},
