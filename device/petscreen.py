@@ -13,7 +13,8 @@ EYE    = st7789.BLACK
 MOUTH  = st7789.BLACK
 TEXT   = st7789.WHITE
 TONGUE = st7789.color565(240, 90, 120)
-WARN   = st7789.color565(240, 90, 90)
+WARN   = st7789.color565(240, 90, 90)     # also the "offline" dot
+ONLINE_DOT = st7789.color565(70, 200, 110)
 
 # Bar color per stat name; any stat not listed uses DEFAULT_BAR.
 STAT_COLORS = {
@@ -75,7 +76,9 @@ DEFAULT_FACE = face_happy        # used for any mood without its own face
 # ---- Generic bits (engine) -----------------------------------------------
 def _bar(tft, x, y, w, value, color):
     h = 14
-    value = 0 if value < 0 else 100 if value > 100 else value
+    # Local stats are floats (drift needs sub-unit precision); coerce to int so
+    # the fill width stays an int -- the display rejects float coordinates.
+    value = 0 if value < 0 else 100 if value > 100 else int(value)
     tft.rect(x, y, w, h, st7789.WHITE)
     fill = (w - 2) * value // 100
     if fill:
@@ -144,10 +147,11 @@ def draw(tft, pet, prev=None, offline=False, was_offline=False, force=False):
         tft.fill_rect(6, 140, 308, 30, BG)
         _wrap_text(tft, pet.get("message", ""), 6, 140, 308, TEXT)
 
-    # OFFLINE indicator sits inside the message region, so it must be redrawn
-    # whenever that region was cleared above.
+    # Connectivity indicator: a colored dot + label in the bottom-right corner.
+    # Sits inside the message region, so redraw whenever that region was cleared.
     if full or offline != was_offline or message_changed:
-        if offline:
-            tft.text(smallfont, "OFFLINE", 250, 156, WARN, BG)
-        elif not full:
-            tft.fill_rect(250, 156, 7 * 8, 8, BG)
+        color, label = (WARN, "offline") if offline else (ONLINE_DOT, "online")
+        bx = 320 - 8 - 4 - len(label) * 8           # right-align dot+label
+        tft.fill_rect(bx - 2, 158, 8 + 4 + 7 * 8 + 2, 8, BG)   # clear widest case
+        tft.fill_rect(bx, 158, 8, 8, color)         # the dot (8x8)
+        tft.text(smallfont, label, bx + 12, 158, color, BG)
