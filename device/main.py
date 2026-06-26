@@ -25,7 +25,7 @@ FULL_REFRESH_MS = 60000 # safety net: wipe the whole screen this often (else par
 BOOT_BUTTON = 0         # GPIO0 = the on-board BOOT button (the only usable one)
 LONG_PRESS_MS = 400     # hold longer than this = the "hold" gesture
 DOUBLE_TAP_MS = 300     # two taps within this gap = the "double" gesture
-WIFI_RETRY_MS = 30000   # keep (re)trying to associate for this long before giving up
+LOCAL_AFTER_MS = 30000  # if not connected within this after boot, go fully local
 WIFI_POKE_MS = 3000     # min gap between connect() retries (don't spam the radio)
 
 
@@ -57,13 +57,13 @@ def wifi_start():
 
 def wifi_poll(wlan, state, now):
     """Non-blocking WiFi keepalive. Re-issues connect() after a failed
-    association, retrying for up to WIFI_RETRY_MS from when the window opened.
+    association, retrying forever every WIFI_POKE_MS so the pet auto-reconnects
+    whenever the AP comes back (even after it has fallen into fully-local mode).
 
     Only pokes when the radio is NOT mid-CONNECTING: calling connect() during
     association raises OSError "Wifi Internal State Error" (the IDF won't let you
     reconfigure a connecting STA), so we wait for a terminal status (e.g.
-    NO_AP_FOUND) before trying again. A dropped link reopens the window, so it
-    self-heals if the AP comes back."""
+    NO_AP_FOUND) before trying again."""
     if wlan.isconnected():
         if not state["wifi"]:
             state["wifi"] = True
@@ -71,11 +71,8 @@ def wifi_poll(wlan, state, now):
         return
     if state["wifi"]:                       # had a link a moment ago, lost it
         state["wifi"] = False
-        state["wifi_since"] = now           # fresh retry window to win it back
     if wlan.status() == network.STAT_CONNECTING:
         return                              # association in progress -- leave it alone
-    if time.ticks_diff(now, state["wifi_since"]) > WIFI_RETRY_MS:
-        return                              # gave up for now; the offline brain takes over
     if time.ticks_diff(now, state["wifi_poked"]) < WIFI_POKE_MS:
         return                              # too soon since the last attempt
     state["wifi_poked"] = now
@@ -138,7 +135,6 @@ def main():
     now0 = time.ticks_ms()
     state = {"pet": None, "offline": False, "sig": None, "evolved": now0,
              "drawn": None, "drawn_offline": False, "full_at": 0, "wifi": False,
-             "wifi_since": now0,     # when the current retry window opened
              "wifi_poked": now0}     # last connect() attempt (wifi_start just made one)
 
     def render():
@@ -159,24 +155,26 @@ def main():
         state["drawn"] = _snapshot(pet)
         state["drawn_offline"] = state["offline"]
 
-    def go(method, path, action=None):
-        """Hit the server; on any failure fall back to the offline brain."""
-        try:
-            state["pet"] = request(method, path)
-            state["offline"] = False
-        except Exception as e:
-            print("offline (", path, "):", e)
-            now = time.ticks_ms()
-            dt = time.ticks_diff(now, state["evolved"]) / 1000
-            state["evolved"] = now
-            if state["pet"] is None:               # never reached the server yet
-                status(tft, "no server?", config.SERVER_URL.split("://")[1])
-                state["sig"] = None
-                state["drawn"] = None      # status() cleared the screen; force a full repaint
+    def drive(method, path, action=None, force_local=False):
+        """Advance the pet once, then render. Uses the server while WiFi is up;
+        otherwise -- or on any server error, or when force_local is set -- falls
+        back to the local brain. The single path for polling, button actions, and
+        the first-boot seed, online or local."""
+        if state["wifi"] and not force_local:
+            try:
+                state["pet"] = request(method, path)
+                state["offline"] = False
+                state["evolved"] = time.ticks_ms()
+                render()
                 return
-            state["pet"] = offline.step(state["pet"], dt, action)
-            state["offline"] = True
-        state["evolved"] = time.ticks_ms()
+            except Exception as e:
+                print("offline (", path, "):", e)   # fall through to the local brain
+        now = time.ticks_ms()
+        dt = time.ticks_diff(now, state["evolved"]) / 1000
+        state["evolved"] = now
+        pet = state["pet"] if state["pet"] is not None else offline.new_pet()
+        state["pet"] = offline.step(pet, dt, action)
+        state["offline"] = True
         render()
 
     last_poll = -POLL_MS
@@ -186,9 +184,14 @@ def main():
         now = time.ticks_ms()
 
         # Keep WiFi alive in the background without blocking the loop: retry
-        # association for up to WIFI_RETRY_MS, re-issuing connect() only when the
-        # radio isn't mid-CONNECTING (see wifi_poll for why that gating matters).
+        # association forever, re-issuing connect() only when the radio isn't
+        # mid-CONNECTING (see wifi_poll for why that gating matters).
         wifi_poll(wlan, state, now)
+
+        # During the startup splash (no pet yet) a button press skips the wait
+        # and starts the pet locally now -- "I don't want to wait for WiFi".
+        if state["pet"] is None and button.value() == 0:
+            drive("GET", "/pet", force_local=True)
 
         # BOOT button gestures -> action names from config.BUTTONS
         if button.value() == 0 and press_start is None:
@@ -205,21 +208,25 @@ def main():
             if gesture:
                 action = config.BUTTONS.get(gesture)
                 if action:
-                    go("POST", "/" + action, action)
+                    drive("POST", "/" + action, action)
             time.sleep(0.02)
         if pending_tap is not None and time.ticks_diff(now, pending_tap) > DOUBLE_TAP_MS:
             pending_tap = None
             action = config.BUTTONS.get("tap")
             if action:
-                go("POST", "/" + action, action)
+                drive("POST", "/" + action, action)
 
-        # Periodic refresh from the server (only repaints if something changed).
-        # Skip while WiFi is still associating -- but once we have a pet, keep
-        # polling so a dropped link falls through to the offline brain.
+        # Go fully local if WiFi never came up within the boot window.
+        if state["pet"] is None and time.ticks_diff(now, now0) >= LOCAL_AFTER_MS:
+            drive("GET", "/pet", force_local=True)
+
+        # Periodic refresh: poll the server while WiFi is up (falling through to
+        # the local brain on failure), else just tick the local pet so it keeps
+        # living. Both go through drive(), which picks the right path.
         if time.ticks_diff(now, last_poll) >= POLL_MS:
             last_poll = now
             if state["wifi"] or state["pet"] is not None:
-                go("GET", "/pet")
+                drive("GET", "/pet")
 
         time.sleep(0.05)
 
