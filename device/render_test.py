@@ -23,7 +23,8 @@ idx = 0
 
 while True:
     pet = SAMPLES[idx]
-    petscreen.draw(tft, pet)
+    # Show a sample action label on one frame so the bottom-left zone is testable.
+    petscreen.draw(tft, pet, action="feed" if pet["mood"] == "hungry" else None)
     print("showing mood:", pet["mood"])
     time.sleep(2)
     idx = (idx + 1) % len(SAMPLES)

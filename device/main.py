@@ -112,10 +112,12 @@ def request(method, path, timeout=5):
     return json.loads(data.split(b"\r\n\r\n", 1)[1])
 
 
-def _signature(pet, is_offline):
-    """Fingerprint of everything on screen, so we only repaint on a change."""
+def _signature(pet, is_offline, action):
+    """Fingerprint of everything on screen, so we only repaint on a change.
+    `action` is in here so the label still repaints (to clear) when a poll
+    returns an otherwise-identical pet."""
     s = pet.get("stats", {})
-    return (is_offline, pet.get("name"), pet.get("mood"),
+    return (is_offline, action, pet.get("name"), pet.get("mood"),
             pet.get("message"), tuple(sorted(s.items())))
 
 
@@ -134,32 +136,36 @@ def main():
 
     now0 = time.ticks_ms()
     state = {"pet": None, "offline": False, "sig": None, "evolved": now0,
-             "drawn": None, "drawn_offline": False, "full_at": 0, "wifi": False,
+             "drawn": None, "drawn_offline": False, "action": None,
+             "drawn_action": None, "full_at": 0, "wifi": False,
              "wifi_poked": now0}     # last connect() attempt (wifi_start just made one)
 
     def render():
         pet = state["pet"]
         if pet is None:
             return
-        sig = _signature(pet, state["offline"])
+        sig = _signature(pet, state["offline"], state["action"])
         if sig == state["sig"]:
             return
         now = time.ticks_ms()
         force = (state["drawn"] is None or
                  time.ticks_diff(now, state["full_at"]) >= FULL_REFRESH_MS)
         petscreen.draw(tft, pet, prev=state["drawn"], offline=state["offline"],
-                       was_offline=state["drawn_offline"], force=force)
+                       was_offline=state["drawn_offline"], action=state["action"],
+                       was_action=state["drawn_action"], force=force)
         if force:
             state["full_at"] = now
         state["sig"] = sig
         state["drawn"] = _snapshot(pet)
         state["drawn_offline"] = state["offline"]
+        state["drawn_action"] = state["action"]
 
     def drive(method, path, action=None, force_local=False):
         """Advance the pet once, then render. Uses the server while WiFi is up;
         otherwise -- or on any server error, or when force_local is set -- falls
         back to the local brain. The single path for polling, button actions, and
         the first-boot seed, online or local."""
+        state["action"] = action        # shown bottom-left; None (a poll) clears it
         if state["wifi"] and not force_local:
             try:
                 state["pet"] = request(method, path)

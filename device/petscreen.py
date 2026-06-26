@@ -86,20 +86,24 @@ def _bar(tft, x, y, w, value, color):
     if fill < w - 2:
         tft.fill_rect(x + 1 + fill, y + 1, (w - 2) - fill, h - 2, BG)
 
-def _wrap_text(tft, msg, x, y, maxw, color):
+def _wrap_text(tft, msg, x, y, maxw, color, max_lines=2):
     per_line = max(1, maxw // 8)
-    line, cur = y, ""
+    line, cur, n = y, "", 0
     for word in msg.split():
         if len(cur) + len(word) + 1 > per_line:
             tft.text(smallfont, cur, x, line, color, BG)
+            n += 1
+            if n >= max_lines:
+                return                 # hard cut: drop anything past max_lines
             line, cur = line + 10, word
         else:
             cur = (cur + " " + word).strip()
-    if cur:
+    if cur and n < max_lines:
         tft.text(smallfont, cur, x, line, color, BG)
 
 
-def draw(tft, pet, prev=None, offline=False, was_offline=False, force=False):
+def draw(tft, pet, prev=None, offline=False, was_offline=False,
+         action=None, was_action=None, force=False):
     """pet = {'name', 'mood', 'message', 'stats': {<any name>: 0..100}}
 
     Differential redraw: only the regions that differ from `prev` are repainted.
@@ -141,17 +145,25 @@ def draw(tft, pet, prev=None, offline=False, was_offline=False, force=False):
         tft.text(smallfont, name.upper()[:18], sx, y, color, BG)
         _bar(tft, sx, y + 12, sw, stats.get(name, 0), color)
 
-    # Message -- clear region first: a shorter message would leave stale lines.
+    # Message -- two lines max (140, 150), clear first so a shorter message
+    # leaves no stale lines. The bottom row (y=160) is reserved below, so the
+    # message can't spill onto the action label / connectivity dot.
     message_changed = full or pet.get("message") != prev.get("message")
     if message_changed:
-        tft.fill_rect(6, 140, 308, 30, BG)
-        _wrap_text(tft, pet.get("message", ""), 6, 140, 308, TEXT)
+        tft.fill_rect(6, 140, 308, 18, BG)
+        _wrap_text(tft, pet.get("message", ""), 6, 140, 308, TEXT, max_lines=2)
+
+    # Last action (feed/play/sleep) in the bottom-left corner. main.py sets it on
+    # a button press and clears it (None) on the next /pet poll.
+    if full or action != was_action:
+        tft.fill_rect(6, 160, 120, 8, BG)           # stays well left of the dot
+        if action:
+            tft.text(smallfont, action, 6, 160, TEXT, BG)
 
     # Connectivity indicator: a colored dot + label in the bottom-right corner.
-    # Sits inside the message region, so redraw whenever that region was cleared.
-    if full or offline != was_offline or message_changed:
+    if full or offline != was_offline:
         color, label = (WARN, "offline") if offline else (ONLINE_DOT, "online")
         bx = 320 - 8 - 4 - len(label) * 8           # right-align dot+label
-        tft.fill_rect(bx - 2, 158, 8 + 4 + 7 * 8 + 2, 8, BG)   # clear widest case
-        tft.fill_rect(bx, 158, 8, 8, color)         # the dot (8x8)
-        tft.text(smallfont, label, bx + 12, 158, color, BG)
+        tft.fill_rect(bx - 2, 160, 8 + 4 + 7 * 8 + 2, 8, BG)   # clear widest case
+        tft.fill_rect(bx, 160, 8, 8, color)         # the dot (8x8)
+        tft.text(smallfont, label, bx + 12, 160, color, BG)
