@@ -55,7 +55,7 @@ def think(name, stats):
                 max_tokens=200,
                 system=SYSTEM,
                 output_config={"format": FORMAT},
-                # `stats` is the Stats dataclass; its repr reads well in the prompt.
+                # `stats` is a plain {stat: value} dict; its repr reads well in the prompt.
                 messages=[
                     {"role": "user", "content": f"{name} stats (0-100): {stats}"}
                 ],

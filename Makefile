@@ -33,7 +33,7 @@ help:
 	@echo "  make flash     - write MicroPython to the board at 0x1000 (PORT=$(PORT))"
 	@echo "  make firstboot - nuke all flash, then reflash firmware (factory reset)"
 	@echo "  make chip      - read chip + flash info"
-	@echo "  make upload    - copy device/ code + libs onto the board"
+	@echo "  make upload    - copy device/ + shared/ code + libs onto the board"
 	@echo "  make run FILE=device/render_test.py - run a local script on the board (Ctrl-C to stop)"
 	@echo "  make repl      - open the MicroPython REPL (Ctrl-] to exit)"
 	@echo "  make reset     - soft-reset the board"
@@ -93,8 +93,9 @@ erase:
 # --- Device code ----------------------------------------------------------
 upload:
 	@$(call with_port,$(MPREMOTE) connect $(PORT) fs cp device/lib/*.py :)
+	@$(call with_port,$(MPREMOTE) connect $(PORT) fs cp shared/*.py :)
 	@$(call with_port,$(MPREMOTE) connect $(PORT) fs cp device/*.py :)
-	@echo "Uploaded device code to $(PORT)."
+	@echo "Uploaded device + shared code to $(PORT)."
 
 # Run a local script ON the board without copying it (its imports must already
 # be uploaded). Usage:  make run FILE=device/render_test.py   (Ctrl-C to stop)

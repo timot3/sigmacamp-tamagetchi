@@ -9,50 +9,36 @@ Run it:  make server                 (rule-based personality)
 """
 
 import os
+import sys
 import time
 import random
-from dataclasses import dataclass, asdict
 
 from flask import Flask, jsonify
+
+# The pet's rules live in the shared source of truth (also uploaded to the
+# device); pull that folder onto the path so both sides import the same module.
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "shared"))
+import petstate
 
 app = Flask(__name__)
 
 
-def clamp(v):
-    return max(0, min(100, v))
-
-
 # ---- the BODY: the pet's stats, state, drift, and actions -----------------
-@dataclass
-class Stats:  # each 0..100; add a field -> a bar appears on the device
-    hunger: float = 30
-    happiness: float = 80
-    energy: float = 70
-
-
+# The stats (a plain dict), drift, and action deltas all come from petstate, so
+# add a stat there -> a bar appears on the device automatically.
 class Pet:
     def __init__(self):
-        self.name = "Pixel"
-        self.stats = Stats()
+        self.name = petstate.NAME
+        self.stats = petstate.new_stats()
         self.last = time.time()
 
     def tick(self):  # drift toward hungry/bored/tired since the last check
-        dt = time.time() - self.last
-        self.last = time.time()
-        s = self.stats
-        s.hunger = clamp(s.hunger + 0.7 * dt)
-        s.happiness = clamp(s.happiness - 0.4 * dt)
-        s.energy = clamp(s.energy - 0.3 * dt)
+        now = time.time()
+        petstate.tick(self.stats, now - self.last)
+        self.last = now
 
-    def feed(self):
-        self.stats.hunger = clamp(self.stats.hunger - 35)
-
-    def sleep(self):
-        self.stats.energy = clamp(self.stats.energy + 45)
-
-    def play(self):
-        self.stats.happiness = clamp(self.stats.happiness + 25)
-        self.stats.energy = clamp(self.stats.energy - 15)
+    def do(self, action):  # apply a named action (feed/play/sleep/...)
+        petstate.act(self.stats, action)
 
 
 pet = Pet()
@@ -68,14 +54,7 @@ LINES = {
 
 
 def think(name, stats):
-    if stats.energy < 20:
-        mood = "sleepy"
-    elif stats.hunger > 70:
-        mood = "hungry"
-    elif stats.happiness < 30:
-        mood = "sad"
-    else:
-        mood = "happy"
+    mood = petstate.mood(stats)
     return mood, random.choice(LINES[mood])
 
 
@@ -93,7 +72,7 @@ def snapshot():
         name=pet.name,
         mood=mood,
         message=message,
-        stats={k: round(v) for k, v in asdict(pet.stats).items()},
+        stats={k: round(v) for k, v in pet.stats.items()},
     )
 
 
@@ -110,17 +89,17 @@ def get_pet():
 
 @app.route("/feed", methods=["GET", "POST"])
 def feed():
-    pet.feed()
+    pet.do("feed")
     return snapshot()
 
 
 @app.route("/play", methods=["GET", "POST"])
 def play():
-    pet.play()
+    pet.do("play")
     return snapshot()
 
 
 @app.route("/sleep", methods=["GET", "POST"])
 def sleep():
-    pet.sleep()
+    pet.do("sleep")
     return snapshot()
