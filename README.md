@@ -1,8 +1,7 @@
-# ESP32 Tamagotchi — summer camp API demo
+# ESP32 Tamagotchi: SigmaCamp Demo
 
 A virtual pet on an IdeaSpark ESP32 (1.9" color LCD). The pet's **body** is the
-board; its **brain** is a Flask REST API on the laptop. Swapping the brain
-(rule-based ↔ Claude) never touches the device — that's the API lesson.
+board; its **brain** is a Flask REST API on the laptop. The brain is swappable to be controlled by Claude (with an API key)
 
 ```
   ESP32 (MicroPython)              Laptop
@@ -14,24 +13,42 @@ board; its **brain** is a Flask REST API on the laptop. Swapping the brain
 
 ## Hardware notes
 - **Power it with a USB-A → USB-C cable.** USB-C → USB-C gives no power (the
-  board lacks the CC resistors). It enumerates as `/dev/ttyUSB0` (CH340).
+  board lacks the CC resistors). It enumerates as `/dev/ttyUSB0` on Linux or a
+  `COMx` port on Windows (CH340 — Windows needs the [CH340 driver](https://www.wch-ic.com/downloads/CH341SER_EXE.html)).
 - Display: 170×320 ST7789 over SPI; landscape with the **USB port on the right**.
 
 ## One-time setup
+
+The `make` targets below assume GNU Make. Linux has it out of the box; on Windows
+use **WSL** (recommended — then follow the Linux steps inside it) or install Make
+via [Chocolatey](https://chocolatey.org/) (`choco install make`). The firmware blob
+isn't checked in — `make flash` (and `make firstboot`) download it automatically the
+first time. You need `esptool` on your PATH for flashing and `mpremote` for
+`make upload` (both are installed by the commands below).
+
+### Linux
 ```bash
-python3 -m venv .venv && .venv/bin/pip install mpremote -r server/requirements.txt
+python3 -m venv .venv && .venv/bin/pip install mpremote esptool -r server/requirements.txt
 # (needs python3-venv + a serial-port group:)
 sudo usermod -aG dialout $USER     # then log out/in once
 make flash                          # downloads MicroPython + writes it to the board
 make upload                         # copy the device code onto the board
 ```
-The firmware blob isn't checked in — `make flash` (and `make firstboot`) download it
-automatically the first time. You need `esptool` on your PATH for flashing
-(`sudo apt install esptool`) and `mpremote` for `make upload`.
+
+### Windows
+```powershell
+py -m venv .venv
+.venv\Scripts\pip install mpremote esptool -r server/requirements.txt
+make flash                          # downloads MicroPython + writes it to the board
+make upload                         # copy the device code onto the board
+```
+No serial-port group is needed — just install the CH340 driver linked above. If a
+port can't be found, check Device Manager for the board's `COMx` number.
 
 ## Run the whole thing
 1. **Edit `device/config.py`** — your 2.4GHz WiFi name/password and the laptop's
-   `SERVER_URL` (`http://<laptop-ip>:5000`; find the IP with `hostname -I`).
+   `SERVER_URL` (`http://<laptop-ip>:5000`). Find the laptop's IP with
+   `hostname -I` on Linux or `ipconfig` on Windows (use the IPv4 address).
    Re-run `make upload` after editing.
 2. **Terminal A — start the brain:**
    ```bash
