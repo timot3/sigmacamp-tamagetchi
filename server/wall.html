@@ -1,0 +1,24 @@
+<!doctype html>
+<title>Sigma Pet Wall</title>
+<h1>🐾 Sigma Pet Wall</h1>
+
+<h2>Pets</h2>
+<ul id="pets"></ul>
+
+<h2>Latest</h2>
+<ul id="feed"></ul>
+
+<script>
+// Pull the shared state once a second and redraw. The server keeps every
+// camper's pet (keyed by name) and a short list of broadcast messages.
+async function tick() {
+  const d = await (await fetch('/wall')).json();
+  pets.innerHTML = d.pets.map(p =>
+    `<li><b>${p.name}</b> — ${p.mood} `
+    + `(hunger ${p.stats.hunger}, happy ${p.stats.happiness}, energy ${p.stats.energy})</li>`
+  ).join('');
+  feed.innerHTML = d.feed.map(m => `<li>${m}</li>`).join('');
+}
+setInterval(tick, 1000);
+tick();
+</script>

@@ -6,6 +6,10 @@ WIFI_PASS = "REDACTED"    # <- your WiFi password
 # (This was auto-filled with your current LAN IP; update it if your IP changes.)
 SERVER_URL = "http://REDACTED_IP:5000"
 
+# Name your pet! It shows on the wall and IS your pet's id on the server, so
+# pick something nobody else has (twins with the same name share one pet).
+PET_NAME = "Pixel"
+
 # Which server action each BOOT-button gesture triggers. Use any action name
 # from the server's petspec.py ACTIONS. Set a value to None to disable it.
 BUTTONS = {

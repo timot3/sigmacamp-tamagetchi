@@ -134,6 +134,10 @@ def main():
     wlan = wifi_start()                                  # non-blocking; link comes up later
     status(tft, "WiFi...", config.WIFI_SSID)             # splash until the first pet arrives
 
+    # Identify our pet to the shared server: the name is the id. Riding along on
+    # every request's query string means request()/drive() need no other change.
+    qs = "?name=%s" % config.PET_NAME.replace(" ", "%20")
+
     now0 = time.ticks_ms()
     state = {"pet": None, "offline": False, "sig": None, "evolved": now0,
              "drawn": None, "drawn_offline": False, "action": None,
@@ -168,7 +172,7 @@ def main():
         state["action"] = action        # shown bottom-left; None (a poll) clears it
         if state["wifi"] and not force_local:
             try:
-                state["pet"] = request(method, path)
+                state["pet"] = request(method, path + qs)
                 state["offline"] = False
                 state["evolved"] = time.ticks_ms()
                 render()

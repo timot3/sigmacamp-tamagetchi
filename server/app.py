@@ -3,8 +3,13 @@
 Run it:  make server                 (rule-based personality)
     or:  BRAIN=claude make server     (Claude personality; needs ANTHROPIC_API_KEY)
 
-  GET  /pet      -> the pet's current stats + mood + message
-  POST /feed | /play | /sleep -> do an action, return the new state
+One server, many pets: each device names its pet with ?name=Rex (the name is the
+pet's id), so the whole camp shares one server on the instructor's laptop.
+
+  GET  /                       -> the broadcast wall (everyone's pets + actions)
+  GET  /pet?name=Rex           -> that pet's current stats + mood + message
+  POST /feed|/play|/sleep?name=Rex -> do an action, broadcast it, return state
+  GET  /wall                   -> JSON of all pets + recent broadcasts
 (Actions also accept GET, so you can poke them from a phone browser.)
 """
 
@@ -13,7 +18,7 @@ import sys
 import time
 import random
 
-from flask import Flask, jsonify
+from flask import Flask, jsonify, request, send_file
 
 # The pet's rules live in the shared source of truth (also uploaded to the
 # device); pull that folder onto the path so both sides import the same module.
@@ -27,8 +32,8 @@ app = Flask(__name__)
 # The stats (a plain dict), drift, and action deltas all come from petstate, so
 # add a stat there -> a bar appears on the device automatically.
 class Pet:
-    def __init__(self):
-        self.name = petstate.NAME
+    def __init__(self, name):
+        self.name = name
         self.stats = petstate.new_stats()
         self.last = time.time()
 
@@ -41,7 +46,19 @@ class Pet:
         petstate.act(self.stats, action)
 
 
-pet = Pet()
+# One server, many pets: each camper's device names its pet (?name=...), and the
+# name IS the id. New names spawn a new pet on first sight. The wall reads them
+# all back. feed_log is the broadcast: a short rolling list of "Rex was fed!".
+pets = {}        # name -> Pet
+feed_log = []    # recent broadcast lines, oldest first
+
+
+def pet_for_request():
+    name = request.args.get("name") or petstate.NAME
+    p = pets.get(name)
+    if p is None:
+        p = pets[name] = Pet(name)
+    return p
 
 
 # ---- the BRAIN: stats -> a mood + a line. Swap it out with BRAIN=claude ----
@@ -65,10 +82,10 @@ if os.environ.get("BRAIN") == "claude":
     from claude_brain import think as brain  # think(name, stats) -> (mood, message)
 
 
-def snapshot():
+def snapshot(pet):
     pet.tick()
     mood, message = brain(pet.name, pet.stats)
-    return jsonify(
+    return dict(
         name=pet.name,
         mood=mood,
         message=message,
@@ -76,30 +93,49 @@ def snapshot():
     )
 
 
+# What each action announces on the wall: "Rex was fed!", etc.
+VERBS = {"feed": "was fed", "play": "played", "sleep": "went to sleep"}
+
+
+def do_action(action):
+    """Apply an action to the named pet, broadcast it, return the new state."""
+    pet = pet_for_request()
+    pet.do(action)
+    feed_log.append("%s %s!" % (pet.name, VERBS.get(action, "did " + action)))
+    del feed_log[:-20]              # keep only the last 20 broadcasts
+    return jsonify(snapshot(pet))
+
+
 # ---- the API: GET the pet, POST an action ---------------------------------
 @app.get("/")
 def index():
-    return "Pet API. Try /pet, /feed, /play, /sleep\n"
+    return send_file("wall.html")  # the shared broadcast wall (HTML + JS)
 
 
 @app.route("/pet", methods=["GET"])
 def get_pet():
-    return snapshot()
+    return jsonify(snapshot(pet_for_request()))
 
 
 @app.route("/feed", methods=["GET", "POST"])
 def feed():
-    pet.do("feed")
-    return snapshot()
+    return do_action("feed")
 
 
 @app.route("/play", methods=["GET", "POST"])
 def play():
-    pet.do("play")
-    return snapshot()
+    return do_action("play")
 
 
 @app.route("/sleep", methods=["GET", "POST"])
 def sleep():
-    pet.do("sleep")
-    return snapshot()
+    return do_action("sleep")
+
+
+@app.get("/wall")
+def wall():
+    """Everyone's pets + the latest broadcasts, for the wall page to poll."""
+    return jsonify(
+        pets=[snapshot(p) for p in pets.values()],
+        feed=list(reversed(feed_log)),   # newest first
+    )
