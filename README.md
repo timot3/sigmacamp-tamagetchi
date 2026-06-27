@@ -19,12 +19,15 @@ board; its **brain** is a Flask REST API on the laptop. Swapping the brain
 
 ## One-time setup
 ```bash
-python3 -m venv .venv && .venv/bin/pip install mpremote flask requests
+python3 -m venv .venv && .venv/bin/pip install mpremote -r server/requirements.txt
 # (needs python3-venv + a serial-port group:)
 sudo usermod -aG dialout $USER     # then log out/in once
-make flash                          # write MicroPython to the board
+make flash                          # downloads MicroPython + writes it to the board
 make upload                         # copy the device code onto the board
 ```
+The firmware blob isn't checked in — `make flash` (and `make firstboot`) download it
+automatically the first time. You need `esptool` on your PATH for flashing
+(`sudo apt install esptool`) and `mpremote` for `make upload`.
 
 ## Run the whole thing
 1. **Edit `device/config.py`** — your 2.4GHz WiFi name/password and the laptop's

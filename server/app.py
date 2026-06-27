@@ -67,6 +67,7 @@ LINES = {
     "hungry": ["Got any snacks?", "Feed me please!"],
     "sleepy": ["So sleepy... zzz", "Nap time?"],
     "sad": ["I feel lonely", "Will you play?"],
+    "angry": ["FEED ME. NOW.", "stop ignoring me!!", "rage. pure rage."],
 }
 
 

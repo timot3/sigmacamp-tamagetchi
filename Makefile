@@ -25,7 +25,22 @@ MPREMOTE     := .venv/bin/mpremote
 # current shell hasn't picked up the dialout group membership yet.
 with_port = if id -nG | grep -qw dialout; then $(1); else sg dialout -c '$(1)'; fi
 
-.PHONY: help flash firstboot firmware chip erase upload run repl reset server clean
+.PHONY: help flash firstboot firmware chip erase upload run repl reset server clean \
+        esptool-check mpremote-check
+
+# --- Tool checks ----------------------------------------------------------
+# Fail early with a friendly hint instead of a confusing error mid-flash.
+esptool-check:
+	@command -v $(ESPTOOL) >/dev/null 2>&1 || { \
+	  echo "ERROR: '$(ESPTOOL)' not found on PATH."; \
+	  echo "  Install it with:  sudo apt install esptool   (or: pip install esptool)"; \
+	  exit 1; }
+
+mpremote-check:
+	@{ [ -x $(MPREMOTE) ] || command -v mpremote >/dev/null 2>&1; } || { \
+	  echo "ERROR: mpremote not found at '$(MPREMOTE)'."; \
+	  echo "  Create the venv:  python3 -m venv .venv && .venv/bin/pip install mpremote flask requests"; \
+	  exit 1; }
 
 help:
 	@echo "Targets:"
@@ -48,7 +63,7 @@ $(FIRMWARE):
 	curl -fsSL -o $(FIRMWARE) $(FIRMWARE_URL)
 	@echo "Downloaded $(FIRMWARE)"
 
-flash: $(FIRMWARE)
+flash: esptool-check $(FIRMWARE)
 	@$(call with_port,$(ESPTOOL) --chip esp32 --port $(PORT) --baud $(BAUD) --no-stub write_flash -z 0x1000 $(FIRMWARE))
 	@echo "Flashed. Run 'make repl' to confirm MicroPython boots."
 
@@ -68,7 +83,7 @@ flash: $(FIRMWARE)
 # wiped too; pass WIPE_OFFSET=0x200000 to keep nvs and nuke only the filesystem.
 WIPE_OFFSET ?= 0x9000
 
-firstboot: $(FIRMWARE)
+firstboot: esptool-check $(FIRMWARE)
 	@echo ">>> firstboot: nuking flash from $(WIPE_OFFSET), then reflashing (takes a few minutes)"
 	@size=$$($(call with_port,$(ESPTOOL) --chip esp32 --port $(PORT) --baud 115200 --no-stub flash_id) \
 	    | sed -n 's/.*Detected flash size: \([0-9]*\)MB.*/\1/p'); \
@@ -81,7 +96,7 @@ firstboot: $(FIRMWARE)
 	@$(MAKE) flash PORT=$(PORT)
 	@echo "firstboot complete. Run 'make repl' to confirm, then 'make upload'."
 
-chip:
+chip: esptool-check
 	@$(call with_port,$(ESPTOOL) --chip esp32 --port $(PORT) --baud 115200 --no-stub flash_id)
 
 # Full chip-erase needs the esptool stub, which the apt build is missing.
@@ -91,7 +106,7 @@ erase:
 	@$(call with_port,$(ESPTOOL) --chip esp32 --port $(PORT) --baud $(BAUD) erase_flash)
 
 # --- Device code ----------------------------------------------------------
-upload:
+upload: mpremote-check
 	@$(call with_port,$(MPREMOTE) connect $(PORT) fs cp device/lib/*.py :)
 	@$(call with_port,$(MPREMOTE) connect $(PORT) fs cp shared/*.py :)
 	@$(call with_port,$(MPREMOTE) connect $(PORT) fs cp device/*.py :)

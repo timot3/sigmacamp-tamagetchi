@@ -21,6 +21,7 @@ STAT_COLORS = {
     "hunger":    st7789.color565(240, 170, 60),
     "happiness": st7789.color565(240, 220, 70),
     "energy":    st7789.color565(80, 200, 240),
+    "ragebait":  st7789.color565(230, 60, 60),
 }
 DEFAULT_BAR = st7789.color565(180, 180, 180)
 
@@ -66,9 +67,23 @@ def face_sleepy(tft, cx, cy):
     _body(tft, cx, cy); _eyes_closed(tft, cx, cy)
     tft.fill_rect(cx - 14, cy + 26, 28, 5, MOUTH)
 
+def face_angry(tft, cx, cy):
+    _body(tft, cx, cy); _eyes_open(tft, cx, cy)
+    # brows angled down toward the nose -> the classic >:( glare
+    tft.fill_rect(cx - 34, cy - 28, 14, 5, MOUTH)
+    tft.fill_rect(cx - 22, cy - 24, 8, 5, MOUTH)
+    tft.fill_rect(cx + 20, cy - 28, 14, 5, MOUTH)
+    tft.fill_rect(cx + 14, cy - 24, 8, 5, MOUTH)
+    # gritted-teeth grimace
+    my = cy + 22
+    tft.fill_rect(cx - 20, my, 40, 10, MOUTH)
+    tft.fill_rect(cx - 13, my + 2, 4, 6, BG)
+    tft.fill_rect(cx - 2, my + 2, 4, 6, BG)
+    tft.fill_rect(cx + 9, my + 2, 4, 6, BG)
+
 FACES = {
     "happy": face_happy, "playful": face_playful, "hungry": face_hungry,
-    "sad": face_sad, "sleepy": face_sleepy,
+    "sad": face_sad, "sleepy": face_sleepy, "angry": face_angry,
 }
 DEFAULT_FACE = face_happy        # used for any mood without its own face
 

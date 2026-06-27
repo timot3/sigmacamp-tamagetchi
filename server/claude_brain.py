@@ -12,7 +12,7 @@ import json
 import os
 
 # The faces the device knows how to draw. The model must return one of these.
-MOODS = ["happy", "hungry", "sleepy", "sad", "playful"]
+MOODS = ["happy", "hungry", "sleepy", "sad", "playful", "angry"]
 
 # Default to a fast/cheap model for the live demo (the device polls every ~2s).
 # Use "claude-opus-4-8" if you want the most capable model instead.
@@ -21,7 +21,9 @@ MODEL = os.environ.get("CLAUDE_MODEL", "claude-haiku-4-5")
 SYSTEM = (
     "You are a cute Tamagotchi-style virtual pet shown to kids at a summer camp. "
     "Given the pet's stats, reply with its mood and ONE short, playful "
-    "first-person line (max ~8 words, friendly, no emoji)."
+    "first-person line (max ~8 words, friendly, no emoji). "
+    "If 'ragebait' is above 50 the pet is angry: pick the 'angry' mood and a "
+    "grumpy, demanding line."
 )
 
 # Structured output: guarantees a valid mood + a short line every time.
